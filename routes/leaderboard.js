@@ -10,31 +10,41 @@ const router = express.Router();
 
 router.get("/", authenticateUser, async (req, res) => {
   try {
-    const { period } = req.query;
+    const { period, referenceDate } = req.query;
+    const baseDate = referenceDate ? dayjs(referenceDate) : dayjs();
+
 
     let matchQuery = {};
 
     if (period === "daily") {
       matchQuery.date = {
-        $gte: dayjs().startOf("day").toDate(),
-        $lte: dayjs().endOf("day").toDate(),
+        $gte: baseDate.startOf("day").toDate(),
+        $lte: baseDate.endOf("day").toDate(),
       };
     } else if (period === "yesterday") {
       matchQuery.date = {
-        $gte: dayjs().subtract(1, "day").startOf("day").toDate(),
-        $lte: dayjs().subtract(1, "day").endOf("day").toDate(),
+        $gte: baseDate.subtract(1, "day").startOf("day").toDate(),
+        $lte: baseDate.subtract(1, "day").endOf("day").toDate(),
       };
     } else if (period === "weekly" || period === "wtd") {
       matchQuery.date = {
-        $gte: dayjs().startOf("week").toDate(),
-        $lte: dayjs().endOf("day").toDate(),
+        $gte: baseDate.startOf("week").toDate(),
+        $lte: baseDate.endOf("day").toDate(),
       };
     } else if (period === "monthly" || period === "mtd") {
       matchQuery.date = {
-        $gte: dayjs().startOf("month").toDate(),
-        $lte: dayjs().endOf("day").toDate(),
+        $gte: baseDate.startOf("month").toDate(),
+        $lte: baseDate.endOf("day").toDate(),
+      };
+    } else if (period === "lastMonth") {
+      const today = dayjs(); // Always use actual current date
+      matchQuery.date = {
+        $gte: today.subtract(1, "month").startOf("month").toDate(),
+        $lte: today.subtract(1, "month").endOf("month").toDate(),
       };
     }
+
+    const skippingWeight = 50;
 
     const aggregation = [
       {
@@ -70,15 +80,26 @@ router.get("/", authenticateUser, async (req, res) => {
         },
       },
       {
+        $addFields: {
+          combinedScore: {
+            $add: [
+              "$totalSteps",
+              { $multiply: ["$totalSkipping", skippingWeight] },
+            ],
+          },
+        },
+      },
+      {
         $project: {
           name: 1,
           mobile: 1,
           totalSteps: 1,
           totalSkipping: 1,
+          combinedScore: 1,
         },
       },
       {
-        $sort: { totalSteps: -1 },
+        $sort: { combinedScore: -1 },
       },
     ];
 

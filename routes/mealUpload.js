@@ -65,28 +65,51 @@ router.get('/user-uploads/:userId', authenticateUser, async (req, res) => {
   const { period, page = 1, limit = 4, refDate } = req.query;
   const { userId } = req.params;
 
+  //console.log('📥 Incoming request:', { userId, period, refDate, page });
+
   // Use refDate if provided, else use today's date
   const today = refDate ? new Date(refDate) : new Date();
   today.setHours(0, 0, 0, 0);
 
   let startDate = new Date(today);
+  let endDate;
+
   if (period === 'mtd') {
     startDate.setDate(1);
+    endDate = new Date(today);
+    endDate.setDate(endDate.getDate() + 1);
   } else if (period === 'wtd') {
     const day = today.getDay();
     const diff = day === 0 ? 6 : day - 1;
     startDate.setDate(today.getDate() - diff);
+    endDate = new Date(today);
+    endDate.setDate(endDate.getDate() + 1);
   } else if (period === 'yesterday') {
     startDate.setDate(today.getDate() - 1);
-    today.setDate(today.getDate() - 1); // shift both start & end to yesterday
-  } else if (period === 'today') {
-    // already default
+    endDate = new Date(startDate);
+    endDate.setDate(endDate.getDate() + 1);
+  } else if (period === 'lastMonth') {
+    const ref = new Date(refDate);
+    startDate = new Date(ref.getFullYear(), ref.getMonth(), 1);
+    endDate = new Date(ref.getFullYear(), ref.getMonth() + 1, 1);
+  } else if (period === 'today' || !period) {
+    startDate = new Date(today);
+    endDate = new Date(today);
+    endDate.setDate(endDate.getDate() + 1);
+  } else {
+    // Assume custom date (e.g. from calendar UI)
+    startDate = new Date(refDate);
+    endDate = new Date(startDate);
+    endDate.setDate(endDate.getDate() + 1);
   }
+
+  //console.log(`📆 Date filter: ${startDate.toISOString()} → ${endDate.toISOString()}`);
 
   const dateFilter = {
     $gte: startDate,
-    $lt: new Date(today.getTime() + 24 * 60 * 60 * 1000),
+    $lt: endDate || new Date(today.getTime() + 24 * 60 * 60 * 1000),
   };
+
 
   const progressList = await DailyProgress.find({
     user: userId,
@@ -100,6 +123,9 @@ router.get('/user-uploads/:userId', authenticateUser, async (req, res) => {
     .sort({ date: -1 })
     .skip((page - 1) * limit)
     .limit(limit * 10);
+
+  //console.log(`📊 Found ${progressList.length} progress entries`);
+  //console.log(`🍽️ Found ${meals.length} meal entries`);
 
   const mealsByDate = meals.reduce((acc, meal) => {
     const dateStr = new Date(meal.date).toISOString().split('T')[0];
@@ -124,6 +150,8 @@ router.get('/user-uploads/:userId', authenticateUser, async (req, res) => {
     page,
   });
 });
+
+
 
 
 
