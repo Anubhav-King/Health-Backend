@@ -4,6 +4,7 @@ import dailyProgress from "../models/DailyProgress.js";
 import User from "../models/User.js";
 import dayjs from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek.js";
+import { getDateRangeFromPeriod } from "../utils/dateRange.js";
 dayjs.extend(isoWeek);
 
 const router = express.Router();
@@ -11,38 +12,15 @@ const router = express.Router();
 router.get("/", authenticateUser, async (req, res) => {
   try {
     const { period, referenceDate } = req.query;
-    const baseDate = referenceDate ? dayjs(referenceDate) : dayjs();
+    //console.log('📥 Incoming request for LB:', { period, referenceDate});
+    const baseDate = referenceDate ? referenceDate : new Date();
+    const { startDate, endDate } = getDateRangeFromPeriod(period, baseDate);
 
-
-    let matchQuery = {};
-
-    if (period === "daily") {
-      matchQuery.date = {
-        $gte: baseDate.startOf("day").toDate(),
-        $lte: baseDate.endOf("day").toDate(),
-      };
-    } else if (period === "yesterday") {
-      matchQuery.date = {
-        $gte: baseDate.subtract(1, "day").startOf("day").toDate(),
-        $lte: baseDate.subtract(1, "day").endOf("day").toDate(),
-      };
-    } else if (period === "weekly" || period === "wtd") {
-      matchQuery.date = {
-        $gte: baseDate.startOf("week").toDate(),
-        $lte: baseDate.endOf("day").toDate(),
-      };
-    } else if (period === "monthly" || period === "mtd") {
-      matchQuery.date = {
-        $gte: baseDate.startOf("month").toDate(),
-        $lte: baseDate.endOf("day").toDate(),
-      };
-    } else if (period === "lastMonth") {
-      const today = dayjs(); // Always use actual current date
-      matchQuery.date = {
-        $gte: today.subtract(1, "month").startOf("month").toDate(),
-        $lte: today.subtract(1, "month").endOf("month").toDate(),
-      };
-    }
+    let matchQuery = {
+      date: { $gte: startDate, $lt: endDate }
+    };
+    //console.log("Start Date for LB", startDate);
+    //console.log("End Date for LB", endDate);
 
     const skippingWeight = 50;
 

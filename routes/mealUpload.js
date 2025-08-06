@@ -3,6 +3,7 @@ import multer from 'multer';
 import MealUpload from '../models/MealUpload.js';
 import DailyProgress from '../models/DailyProgress.js';
 import { authenticateUser } from '../middleware/auth.js';
+import { getDateRangeFromPeriod } from "../utils/dateRange.js";
 
 const router = express.Router();
 
@@ -68,47 +69,13 @@ router.get('/user-uploads/:userId', authenticateUser, async (req, res) => {
   //console.log('📥 Incoming request:', { userId, period, refDate, page });
 
   // Use refDate if provided, else use today's date
-  const today = refDate ? new Date(refDate) : new Date();
-  today.setHours(0, 0, 0, 0);
+  const baseDate = refDate ? new Date(refDate) : new Date();
+  const { startDate, endDate } = getDateRangeFromPeriod(period, baseDate);
 
-  let startDate = new Date(today);
-  let endDate;
+  const dateFilter = { $gte: startDate, $lt: endDate };
+  //console.log('Start Date', startDate);
+  //console.log('End Date', endDate); 
 
-  if (period === 'mtd') {
-    startDate.setDate(1);
-    endDate = new Date(today);
-    endDate.setDate(endDate.getDate() + 1);
-  } else if (period === 'wtd') {
-    const day = today.getDay();
-    const diff = day === 0 ? 6 : day - 1;
-    startDate.setDate(today.getDate() - diff);
-    endDate = new Date(today);
-    endDate.setDate(endDate.getDate() + 1);
-  } else if (period === 'yesterday') {
-    startDate.setDate(today.getDate() - 1);
-    endDate = new Date(startDate);
-    endDate.setDate(endDate.getDate() + 1);
-  } else if (period === 'lastMonth') {
-    const ref = new Date(refDate);
-    startDate = new Date(ref.getFullYear(), ref.getMonth(), 1);
-    endDate = new Date(ref.getFullYear(), ref.getMonth() + 1, 1);
-  } else if (period === 'today' || !period) {
-    startDate = new Date(today);
-    endDate = new Date(today);
-    endDate.setDate(endDate.getDate() + 1);
-  } else {
-    // Assume custom date (e.g. from calendar UI)
-    startDate = new Date(refDate);
-    endDate = new Date(startDate);
-    endDate.setDate(endDate.getDate() + 1);
-  }
-
-  //console.log(`📆 Date filter: ${startDate.toISOString()} → ${endDate.toISOString()}`);
-
-  const dateFilter = {
-    $gte: startDate,
-    $lt: endDate || new Date(today.getTime() + 24 * 60 * 60 * 1000),
-  };
 
 
   const progressList = await DailyProgress.find({
